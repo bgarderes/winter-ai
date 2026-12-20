@@ -2,9 +2,9 @@
 
 ## Who I am
 
-- I use this repo to track the AI projects I build over winter break: one folder per project.
-- <!-- TODO: add a line on your background, e.g. student / role, and how much coding experience you have -->
-- I learn by building. When you introduce a new concept, library, or pattern, explain it in a sentence or two.
+- Mechanical Engineering student at UCR. I work as an academic intervention peer mentor, compete on UCR's cross country and track & field teams, and founded Speed Engineering, an engineering club on campus.
+- **Beginner coder.** Whenever possible, turn the work into a teaching moment: explain what the code does and why, define new terms, and point out the concept I should take away.
+- **Goal:** learn about AI by building a useful project each day of winter break. This repo tracks those projects, one folder per project.
 
 ## My tools
 
