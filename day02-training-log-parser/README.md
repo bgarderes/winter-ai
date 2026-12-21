@@ -58,7 +58,7 @@ python parse_notes.py --file notes.csv
 python weekly_summary.py
 ```
 
-Every script that calls Claude uses Opus 5.6 by default. Add `--model claude-haiku-5-5` for a much cheaper run.
+Both scripts that call Claude use Haiku 5.5 by default, the cheapest model. If it misreads notes, add `--model claude-opus-5-6` to compare.
 
 ## How it works
 

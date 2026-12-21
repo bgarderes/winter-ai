@@ -144,7 +144,7 @@ def main() -> None:
     parser.add_argument("note", nargs="?", help="one note, in quotes")
     parser.add_argument("--date", type=date.fromisoformat, default=date.today(), help="YYYY-MM-DD (default: today)")
     parser.add_argument("--file", type=Path, help="CSV of notes with the columns date and note")
-    parser.add_argument("--model", default="claude-opus-5-6")
+    parser.add_argument("--model", default="claude-haiku-5-5")
     args = parser.parse_args()
     if bool(args.note) == bool(args.file):
         parser.error("give one note in quotes, or --file, not both")

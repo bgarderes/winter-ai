@@ -50,7 +50,7 @@ def weekly_totals(rows: list[dict]) -> list[dict]:
 def main() -> None:
     parser = argparse.ArgumentParser(description="Summarize training_log.csv by week")
     parser.add_argument("--no-ai", action="store_true", help="only print the table")
-    parser.add_argument("--model", default="claude-opus-5-6")
+    parser.add_argument("--model", default="claude-haiku-5-5")
     args = parser.parse_args()
 
     if not LOG_FILE.exists():
