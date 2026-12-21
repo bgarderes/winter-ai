@@ -20,3 +20,22 @@
 - The API has no memory: the whole conversation is re-sent every turn, so input tokens keep growing
 - Thinking tokens are billed as output even though you don't see them
 - Branches and pull requests let me review changes before they reach main
+
+## 2026-12-21 · Day 2: Training-log parser
+
+**What worked**
+- Built a parser that turns messy run notes into validated rows in training_log.csv, then tested it and it worked
+- Added an importer that reads my real Google Sheets training log, plus a weekly mileage summary
+- Switched the model from Opus to Haiku to make runs much cheaper
+- Bonus: built fill_log.py to fill the log from Garmin, with a script to run it every Saturday at 9 PM
+
+**What didn't**
+- My sheet's data was messier than expected: some tabs had wrong dates, and the pace column mixed paces, splits and race times
+- git pull refused to run because I had uncommitted edits in two files; git stash is the fix
+- The Garmin script was built without my logins, so it was only tested with fake runs at first
+
+**What I learned**
+- Structured outputs guarantee the shape of the reply, not that it's true, so I still validate every value
+- Few-shot examples show the model how to handle tricky cases, like a 5k time that looks like a pace
+- Not everything needs AI: plain rules are free and easier to test when the data is already structured
+- A script that runs unattended needs safe defaults and a log file, because it can't ask me questions
