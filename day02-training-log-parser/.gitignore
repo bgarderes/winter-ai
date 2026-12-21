@@ -1,0 +1,4 @@
+# Real training data is personal and this repo is public: keep it on your computer only
+*.xlsx
+*.csv
+!sample_notes.csv
