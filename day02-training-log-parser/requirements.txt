@@ -1,4 +1,6 @@
 anthropic==2.24.0
+garminconnect==0.3.22
+gspread==6.2.1
 openpyxl==3.1.5
 pydantic==2.14.4
 python-dotenv==1.2.4
