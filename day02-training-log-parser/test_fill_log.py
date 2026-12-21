@@ -4,7 +4,7 @@ Run:  python -m unittest -v"""
 import unittest
 from datetime import date
 
-from fill_log import build_entry, describe_pace, format_sleep, plan_changes, read_tab
+from fill_log import build_entry, describe_pace, format_sleep, last_training_week, plan_changes, read_tab
 
 MILE = 1609.344
 DAY = date(2026, 9, 25)
@@ -90,6 +90,16 @@ class SheetTests(unittest.TestCase):
         days = read_tab(FakeTab(), date(2026, 9, 21), DAY, DAY)
         self.assertEqual(days[DAY]["row"], 17)
         self.assertEqual(days[DAY]["current"]["Completed"], "Yes")
+
+    def test_sundays_are_skipped(self):
+        days = read_tab(FakeTab(), date(2026, 9, 21), date(2026, 9, 21), date(2026, 9, 27))
+        self.assertEqual(len(days), 6)
+        self.assertNotIn(date(2026, 9, 27), days)
+
+    def test_auto_picks_the_right_week_even_when_it_runs_late(self):
+        week = (date(2026, 12, 21), date(2026, 12, 26))
+        for today in (date(2026, 12, 26), date(2026, 12, 27), date(2026, 12, 28)):  # Saturday, Sunday, Monday
+            self.assertEqual(last_training_week(today), week)
 
     def test_a_tab_from_another_year_is_skipped(self):
         tab = FakeTab(monday="Sun 9/21")

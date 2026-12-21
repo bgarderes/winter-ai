@@ -2,3 +2,6 @@
 *.xlsx
 *.csv
 !sample_notes.csv
+
+# What the Saturday task did (contains training data)
+auto_log.txt

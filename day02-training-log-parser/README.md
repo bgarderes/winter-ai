@@ -94,10 +94,34 @@ python fill_log.py
 That covers the last 7 days. For other days: `python fill_log.py --start 2026-12-14 --end 2026-12-20`.
 The first run asks for your Garmin email and password. The password is not saved, only a login session in `~\.garminconnect`.
 
+### Run it every Saturday night
+
+After you have run `fill_log.py` by hand once and logged in to Garmin, schedule it (run this in the project folder):
+
+```powershell
+.\schedule_saturday.ps1
+```
+
+Windows then runs `python fill_log.py --auto` every Saturday at 9 PM. It fills Monday to Saturday **without asking**, but still only
+touches empty cells. If the computer is off or asleep, it runs when you next use it. What it did is saved in `auto_log.txt`.
+
+Try it now without waiting for Saturday (this writes to the sheet):
+
+```powershell
+Start-ScheduledTask -TaskName "Fill training log"
+```
+
+Turn it off:
+
+```powershell
+Unregister-ScheduledTask -TaskName "Fill training log"
+```
+
 ### How it decides
 
 - **Reps** are laps faster than 6:20 per mile and at least 20 seconds long. Change `REP_PACE` at the top of the file if needed.
 - **Workout days** get rep splits, **races** get the finish time, and other days get the average pace.
+- **Sundays** are always skipped, because they are off days.
 - **Doubles** are added together.
 - **"No"** means the coach planned a run and Garmin has none. Today is never marked "No", because the day isn't over.
 - **Sleep** is rounded to match the sheet's dropdown, and counts the night before that day.
@@ -122,6 +146,7 @@ Batch runs skip dates that are already in the log, so they are safe to repeat. I
 | `sheet_to_notes.py` | Spreadsheet to `notes.csv` (no AI) |
 | `weekly_summary.py` | Python adds up the miles, Claude writes the summary |
 | `fill_log.py` | Garmin to Google Sheets (no AI) |
+| `schedule_saturday.ps1` | Sets up the Saturday 9 PM run in Windows Task Scheduler |
 | `test_parser.py`, `test_fill_log.py` | Free tests, no logins or API calls |
 | `sample_notes.csv` | Made-up notes, including confusing ones |
 

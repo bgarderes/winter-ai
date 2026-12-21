@@ -1,13 +1,15 @@
 """Fill the training log in Google Sheets from Garmin: completed, total volume, pace/splits and hours slept.
 It only fills empty cells, shows you everything first, and asks before it writes. No AI here: the rules are clear.
+Sundays are off days and are always skipped.
 
 Run:  python fill_log.py                       (the last 7 days)
       python fill_log.py --start 2026-12-14 --end 2026-12-20
-      python fill_log.py --overwrite           (also replace cells that differ from Garmin)"""
+      python fill_log.py --overwrite           (also replace cells that differ from Garmin)
+      python fill_log.py --auto                (used by the Saturday task: Monday-Saturday, writes without asking)"""
 
 import argparse
 import os
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 from getpass import getpass
 
 import gspread
@@ -122,6 +124,13 @@ def build_entry(day: date, plan: str, activities: list[dict], laps: list[dict], 
     return {column: value for column, value in entry.items() if value != ""}
 
 
+def last_training_week(today: date) -> tuple[date, date]:
+    """Monday to Saturday of the week that just ended. If the computer was off on Saturday night and the task
+    runs on Sunday or Monday instead, this is still the right week."""
+    saturday = today - timedelta(days=(today.weekday() - 5) % 7)
+    return saturday - timedelta(days=5), saturday
+
+
 # ---------- Google Sheets ----------
 
 def find_days(sheet, start: date, end: date) -> dict[date, dict]:
@@ -152,7 +161,7 @@ def read_tab(tab, monday: date, start: date, end: date) -> dict[date, dict]:
     days = {}
     for i in range(7):
         day = monday + timedelta(days=i)
-        if not start <= day <= end:
+        if not start <= day <= end or day.weekday() == 6:  # 6 = Sunday, the off day
             continue
         # "Mon 12/14" must match, weekday included, so we never write into last year's tab or the wrong row.
         # We check the coach block because some copied tabs still have old dates in the athlete block.
@@ -172,12 +181,14 @@ def read_tab(tab, monday: date, start: date, end: date) -> dict[date, dict]:
 
 # ---------- Logins ----------
 
-def connect_garmin() -> Garmin:
+def connect_garmin(can_ask: bool) -> Garmin:
     """Use the saved session if there is one. Otherwise ask for the password, which is never saved."""
     try:
         garmin = Garmin()
         garmin.login(GARMIN_SESSION)
     except GarminConnectAuthenticationError:
+        if not can_ask:  # nobody is there to type a password on Saturday night
+            raise SystemExit("The Garmin session has expired: run 'python fill_log.py' yourself once to log in again.")
         print("Garmin login (needed once, then the session is remembered)")
         garmin = Garmin(input("  Email: "), getpass("  Password (hidden while you type): "),
                         prompt_mfa=lambda: input("  Code Garmin sent you: "))
@@ -234,19 +245,28 @@ def main() -> None:
     parser.add_argument("--start", type=date.fromisoformat, help="first day, YYYY-MM-DD (default: 6 days before --end)")
     parser.add_argument("--end", type=date.fromisoformat, default=date.today(), help="last day (default: today)")
     parser.add_argument("--overwrite", action="store_true", help="also replace cells that differ from Garmin")
+    parser.add_argument("--auto", action="store_true", help="fill the last Monday-Saturday without asking")
     args = parser.parse_args()
-    start = args.start or args.end - timedelta(days=6)
-    if start > args.end:
+    if args.auto:
+        start, end = last_training_week(date.today())
+        print(f"\n===== {datetime.now():%Y-%m-%d %H:%M}: filling {start} to {end} =====")
+    else:
+        end = args.end
+        start = args.start or end - timedelta(days=6)
+    if start > end:
         parser.error("--start must be before --end")
 
-    days = find_days(open_sheet(), start, args.end)
+    days = find_days(open_sheet(), start, end)
     if not days:
         raise SystemExit("No matching days in the sheet.")
 
     updates = {}  # tab title -> (tab, list of cells)
     try:
-        garmin = connect_garmin()
-        activities = garmin.get_activities_by_date(start.isoformat(), args.end.isoformat())
+        garmin = connect_garmin(can_ask=not args.auto)
+        activities = garmin.get_activities_by_date(start.isoformat(), end.isoformat())
+        if args.auto and not activities:  # more likely a watch that didn't sync than six missed runs
+            raise SystemExit("Garmin has no activities this week, so nothing was written. "
+                             "Sync your watch, then run 'python fill_log.py' yourself.")
         for day, info in days.items():
             todays = [a for a in activities if a["startTimeLocal"][:10] == day.isoformat()]
             entry = fetch_entry(garmin, day, info["plan"], todays)
@@ -272,7 +292,7 @@ def main() -> None:
     if not count:
         print("\nNothing to write.")
         return
-    if input(f"\nWrite these {count} cells to the sheet? (y/n) ").strip().lower() != "y":
+    if not args.auto and input(f"\nWrite these {count} cells to the sheet? (y/n) ").strip().lower() != "y":
         print("Nothing was written.")
         return
     for tab, cells in updates.values():
