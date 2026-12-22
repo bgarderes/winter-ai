@@ -1,0 +1,457 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>VW 1.8 8-valve in 3D</title>
+<style>
+  :root {
+    --ink: #1c2a33; --muted: #566670; --panel: #f6f7f5; --line: #cbd3d6; --scene: #dce3e6; --accent: #1d4e89;
+    --power: #c8402c; --exhaust: #6d747a; --intake: #2b78b8; --compression: #a86d00;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; height: 100vh; display: grid; grid-template-columns: minmax(0, 1fr) 370px;
+         font: 15px/1.45 "Segoe UI", system-ui, sans-serif; color: var(--ink); background: var(--scene); }
+  #scene { position: relative; min-width: 0; min-height: 0; overflow: hidden; }
+  #scene canvas { display: block; touch-action: none; }
+  #message { position: absolute; inset: 0; display: grid; place-items: center; padding: 32px; text-align: center; }
+  #panel { background: var(--panel); border-left: 1px solid var(--line); padding: 20px; overflow-y: auto; }
+  h1 { font-size: 21px; line-height: 1.2; margin: 0 0 4px; }
+  h2 { font-size: 15px; margin: 22px 0 8px; }
+  p { margin: 0; }
+  .note { color: var(--muted); font-size: 13px; }
+  table { width: 100%; border-collapse: collapse; margin-top: 16px; font-variant-numeric: tabular-nums; }
+  th, td { padding: 6px 0; border-bottom: 1px solid var(--line); text-align: right; font-weight: 400; white-space: nowrap; }
+  th:first-child { text-align: left; }
+  thead th { color: var(--muted); font-size: 13px; }
+  td:nth-child(3) { font-weight: 600; }
+  .slider { display: grid; grid-template-columns: 1fr auto; margin-bottom: 8px; }
+  .slider output { font-variant-numeric: tabular-nums; }
+  .slider input { grid-column: 1 / -1; width: 100%; margin: 4px 0; accent-color: var(--accent); }
+  .row { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 10px; }
+  button, select { font: inherit; color: var(--ink); background: #fff; border: 1px solid #98a5ab; border-radius: 6px;
+                   padding: 7px 12px; min-height: 38px; }
+  button { cursor: pointer; }
+  button:hover { border-color: var(--accent); }
+  button[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: #fff; }
+  :focus-visible { outline: 3px solid #7fa9d6; outline-offset: 2px; }
+  .check { display: flex; gap: 8px; align-items: center; min-height: 32px; }
+  .check input { width: 17px; height: 17px; accent-color: var(--accent); }
+  #strokes { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+  #strokes div { color: #fff; border-radius: 6px; padding: 6px 4px; text-align: center; font-size: 13px; }
+  #strokes b { display: block; font-size: 16px; }
+  @media (max-width: 800px) {
+    body { height: auto; display: block; }
+    #scene { height: 48vh; position: sticky; top: 0; z-index: 1; background: var(--scene); }
+    #panel { border-left: 0; border-top: 1px solid var(--line); }
+  }
+</style>
+<!-- Three.js is the 3D library. The browser downloads it from this address, so the page needs internet. -->
+<script type="importmap">
+{ "imports": {
+  "three": "https://cdn.jsdelivr.net/npm/three@0.188.0/build/three.module.js",
+  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.188.0/examples/jsm/"
+} }
+</script>
+</head>
+<body>
+<main id="scene"><p id="message">Loading the 3D engine…</p></main>
+
+<aside id="panel">
+  <h1>VW 1.8 8-valve</h1>
+  <p class="note">Drag to rotate, scroll or pinch to zoom, right-drag to move.</p>
+
+  <table>
+    <thead><tr><th></th><th>Stock</th><th>Now</th><th>Change</th></tr></thead>
+    <tbody id="numbers"></tbody>
+  </table>
+
+  <h2>Dimensions</h2>
+  <div class="row">
+    <button id="stock">Stock 81 mm</button>
+    <button id="overbore">Overbore 82 mm</button>
+  </div>
+  <label class="slider">Bore <output id="boreText"></output><input id="bore" type="range" min="78" max="84" step="0.1"></label>
+  <label class="slider">Stroke <output id="strokeText"></output><input id="stroke" type="range" min="70" max="100" step="0.1"></label>
+  <label class="check"><input id="exaggerate" type="checkbox"> Draw the bore change 5× larger</label>
+  <p class="note" id="exaggerateNote" hidden>The dark rings mark the stock bore. The numbers stay real. The drawing stops at 87 mm, where the cylinders would touch.</p>
+
+  <h2>Motion</h2>
+  <label class="slider">Engine speed <output id="rpmText"></output><input id="rpm" type="range" min="800" max="6500" step="100"></label>
+  <label class="slider">Crank angle <output id="angleText"></output><input id="angle" type="range" min="0" max="719" step="1"></label>
+  <div class="row">
+    <button id="play"></button>
+    <select id="slow" aria-label="Slow motion">
+      <option value="400">400× slower</option>
+      <option value="100" selected>100× slower</option>
+      <option value="25">25× slower</option>
+    </select>
+  </div>
+
+  <h2>Strokes right now</h2>
+  <div id="strokes"></div>
+  <p class="note" style="margin-top:6px">Cylinder 1 is next to the timing belt. Firing order 1-3-4-2.</p>
+
+  <h2>View</h2>
+  <label class="check"><input id="showBlock" type="checkbox" checked> Show the block and head</label>
+  <label class="check"><input id="explode" type="checkbox"> Exploded view</label>
+
+  <h2>What this model assumes</h2>
+  <p class="note">The clearance volume stays at the stock value, drawn as a flat gap above the piston. Stock compression (10.0:1),
+    rod length (144 mm) and cylinder spacing (88 mm) are from memory, so check them against your spec sheet. Other shapes are simplified.</p>
+</aside>
+
+<script type="module">
+const $ = (id) => document.getElementById(id);
+
+// ---------- 1. Numbers: the same formulas as engine_math.py ----------
+const STOCK = { bore: 81, stroke: 86.4 };
+const STOCK_RATIO = 10.0;
+const CYLINDERS = 4;
+const state = { ...STOCK, bore: 82, rpm: 6000, angle: 40, playing: !matchMedia('(prefers-reduced-motion: reduce)').matches };
+
+const sweptCc = (bore, stroke) => Math.PI / 4 * bore ** 2 * stroke / 1000;
+const CLEARANCE_CC = sweptCc(STOCK.bore, STOCK.stroke) / (STOCK_RATIO - 1);
+
+function calculate({ bore, stroke }, rpm) {
+  const ratio = (sweptCc(bore, stroke) + CLEARANCE_CC) / CLEARANCE_CC;
+  return {
+    displacement: sweptCc(bore, stroke) * CYLINDERS,
+    ratio,
+    efficiency: 100 * (1 - ratio ** (1 - 1.4)),
+    speed: 2 * stroke / 1000 * rpm / 60,
+  };
+}
+
+function showNumbers() {
+  const before = calculate(STOCK, state.rpm), now = calculate(state, state.rpm);
+  const rows = [
+    ['Displacement (cc)', 'displacement', 1],
+    ['Compression (:1)', 'ratio', 2],
+    ['Ideal efficiency (%)', 'efficiency', 2],
+    ['Piston speed (m/s)', 'speed', 2],
+  ];
+  $('numbers').innerHTML = rows.map(([label, key, digits]) => {
+    const text = (now[key] - before[key]).toFixed(digits);
+    const change = Number(text) === 0 ? '0' : Number(text) > 0 ? `+${text}` : text.replace('-', '−');
+    return `<tr><th scope="row">${label}</th><td>${before[key].toFixed(digits)}</td><td>${now[key].toFixed(digits)}</td><td>${change}</td></tr>`;
+  }).join('');
+  $('bore').value = state.bore;     $('boreText').textContent = `${state.bore.toFixed(1)} mm`;
+  $('stroke').value = state.stroke; $('strokeText').textContent = `${state.stroke.toFixed(1)} mm`;
+  $('rpm').value = state.rpm;       $('rpmText').textContent = `${state.rpm} RPM`;
+  $('stock').setAttribute('aria-pressed', state.bore === 81 && state.stroke === STOCK.stroke);
+  $('overbore').setAttribute('aria-pressed', state.bore === 82 && state.stroke === STOCK.stroke);
+}
+
+// ---------- 2. Timing: which stroke is each cylinder on? ----------
+const DEG = Math.PI / 180;
+const FIRES_AT = [0, 540, 180, 360];  // crank degrees where cylinders 1-4 fire: order 1-3-4-2
+const STROKES = ['Power', 'Exhaust', 'Intake', 'Compression'];  // half a turn each, 720 degrees in total
+const COLORS = STROKES.map((name) => getComputedStyle(document.documentElement).getPropertyValue(`--${name.toLowerCase()}`).trim());
+const cycleAngle = (cylinder) => (state.angle - FIRES_AT[cylinder] + 720) % 720;
+const strokeIndex = (cylinder) => Math.floor(cycleAngle(cylinder) / 180);
+
+$('strokes').innerHTML = FIRES_AT.map((_, i) => `<div><b>${i + 1}</b><span></span></div>`).join('');
+function showStrokes() {
+  [...$('strokes').children].forEach((chip, i) => {
+    chip.style.background = COLORS[strokeIndex(i)];
+    chip.lastChild.textContent = STROKES[strokeIndex(i)];
+  });
+  $('angle').value = Math.floor(state.angle);
+  $('angleText').textContent = `${Math.floor(state.angle)}°`;
+}
+const showPlay = () => { $('play').textContent = state.playing ? 'Pause' : 'Play'; };
+showNumbers(); showStrokes(); showPlay();
+
+// ---------- 3. The 3D scene ----------
+let THREE, OrbitControls, RoomEnvironment, toCreasedNormals;
+try {
+  THREE = await import('three');
+  ({ OrbitControls } = await import('three/addons/controls/OrbitControls.js'));
+  ({ RoomEnvironment } = await import('three/addons/environments/RoomEnvironment.js'));
+  ({ toCreasedNormals } = await import('three/addons/utils/BufferGeometryUtils.js'));
+} catch (error) {
+  $('message').textContent = 'The 3D library could not be downloaded. Check your internet connection and reload.';
+  throw error;
+}
+let renderer;
+try {
+  renderer = new THREE.WebGLRenderer({ antialias: true });
+} catch (error) {
+  $('message').textContent = 'This browser could not start 3D graphics (WebGL).';
+  throw error;
+}
+$('message').remove();
+$('scene').append(renderer.domElement);
+renderer.domElement.setAttribute('aria-label', 'Interactive 3D engine');
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color('#dce3e6');
+scene.environment = new THREE.PMREMGenerator(renderer).fromScene(new RoomEnvironment(), 0.04).texture;
+const sun = new THREE.DirectionalLight('#ffffff', 1.6);
+sun.position.set(-20, 50, 40);
+scene.add(sun);
+const camera = new THREE.PerspectiveCamera(35, 1, 1, 500);
+const controls = new OrbitControls(camera, renderer.domElement);
+controls.enableDamping = true;
+controls.minDistance = 25;
+controls.maxDistance = 220;
+
+const metal = (color, roughness = 0.35) => new THREE.MeshStandardMaterial({ color, metalness: 0.75, roughness });
+const glass = (color, opacity) => new THREE.MeshStandardMaterial({ color, opacity, transparent: true, depthWrite: false, side: THREE.DoubleSide, roughness: 0.4 });
+const MATERIAL = {
+  piston: metal('#d3d8da'), rod: metal('#8c979e'), crank: metal('#6b767e'), pin: metal('#e8ebec', 0.2),
+  intake: metal('#5c9fd2'), exhaust: metal('#9a8578'), spring: metal('#b9c1c5'), cam: metal('#7a868e'),
+  belt: new THREE.MeshStandardMaterial({ color: '#23292d', roughness: 0.9 }),
+  block: glass('#5f7d8f', 0.17), head: glass('#8fa3ad', 0.2),
+  stockRing: new THREE.MeshBasicMaterial({ color: '#1c2a33' }),
+};
+const gasMaterials = FIRES_AT.map(() => glass('#ffffff', 0.55));
+
+// Dimensions in cm (1 scene unit = 1 cm). x runs along the crankshaft, y is up.
+const ROD = 14.4, SPACING = 8.8;
+const CROWN = 3.2;                       // piston pin center to piston top
+const CAM_BASE = 1.7, CAM_NOSE = 0.6, CAM_OFFSET = 2.1;  // cam lobe = big circle + small circle
+const VALVE_LENGTH = 11;                 // chamber roof to the top of a closed valve
+const SPRING = VALVE_LENGTH - 6.9;       // length of a spring when its valve is closed
+const FRONT = -1.5 * SPACING - 8;        // position of the timing belt
+const cylinderX = (i) => (i - 1.5) * SPACING;
+
+const engine = new THREE.Group();
+scene.add(engine);
+let parts;
+
+function mesh(parent, geometry, material, x = 0, y = 0, z = 0) {
+  const m = new THREE.Mesh(geometry, material);
+  m.position.set(x, y, z);
+  parent.add(m);
+  return m;
+}
+/** A round bar lying along the crankshaft direction. */
+const bar = (radius, length) => new THREE.CylinderGeometry(radius, radius, length, 36).rotateZ(Math.PI / 2);
+/** A flat outline given as [z, y] points, made `thickness` thick along x and centered. */
+function plate(points, thickness, hole) {
+  const shape = new THREE.Shape(points.map(([z, y]) => new THREE.Vector2(-z, y)));
+  if (hole) shape.holes.push(new THREE.Path(hole.map(([z, y]) => new THREE.Vector2(-z, y))));
+  return new THREE.ExtrudeGeometry(shape, { depth: thickness, bevelEnabled: false }).translate(0, 0, -thickness / 2).rotateY(Math.PI / 2);
+}
+/** Outline of a belt pulled tight around two circles, the first one above the second. */
+function aroundTwoCircles(topY, topR, bottomY, bottomR, steps = 32) {
+  const tilt = Math.asin((topR - bottomR) / (topY - bottomY));
+  const arc = (y, r, from, to) => Array.from({ length: steps + 1 }, (_, k) => {
+    const a = from + (to - from) * k / steps;
+    return [r * Math.cos(a), y + r * Math.sin(a)];
+  });
+  return [...arc(topY, topR, -tilt, Math.PI + tilt), ...arc(bottomY, bottomR, Math.PI + tilt, 2 * Math.PI - tilt)];
+}
+
+function buildEngine() {
+  engine.traverse((object) => object.geometry?.dispose());
+  engine.clear();
+
+  const drawnBore = $('exaggerate').checked ? Math.min(87, STOCK.bore + 5 * (state.bore - STOCK.bore)) : state.bore;
+  const R = drawnBore / 20;                                   // cylinder radius
+  const crankR = state.stroke / 20;                           // the crank throw is half the stroke
+  const gap = CLEARANCE_CC / (Math.PI / 4 * (state.bore / 10) ** 2);  // clearance volume as a flat gap
+  const topOfPiston = crankR + ROD + CROWN;                   // at top dead center
+  const roof = topOfPiston + gap;
+  const camY = roof + VALVE_LENGTH + CAM_BASE;
+  const blockBottom = topOfPiston - 2 * crankR - 4;
+
+  const crank = new THREE.Group(), block = new THREE.Group(), head = new THREE.Group(), camshaft = new THREE.Group();
+  const cams = new THREE.Group(), belt = new THREE.Group();
+  camshaft.position.y = camY;
+  cams.add(camshaft);
+  engine.add(crank, block, head, cams, belt);
+
+  // Block with four holes
+  const deck = new THREE.Shape([[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([x, z]) => new THREE.Vector2(x * 18.6, z * 6.6)));
+  for (let i = 0; i < CYLINDERS; i++) deck.holes.push(new THREE.Path().absarc(cylinderX(i), 0, R, 0, 2 * Math.PI, true));
+  const blockHeight = roof - blockBottom;
+  mesh(block, new THREE.ExtrudeGeometry(deck, { depth: blockHeight, bevelEnabled: false, curveSegments: 40 }).rotateX(-Math.PI / 2), MATERIAL.block, 0, blockBottom, 0);
+  mesh(head, new THREE.BoxGeometry(37.2, 5.5, 13.2), MATERIAL.head, 0, roof + 2.8, 0);
+
+  // Crankshaft: main journals on the axis, plus a throw for each cylinder
+  mesh(crank, bar(2.5, 5), MATERIAL.crank, -2 * SPACING - 1.5);
+  for (let i = 1; i <= CYLINDERS; i++) mesh(crank, bar(2.7, SPACING - 4.8), MATERIAL.crank, (i - 2) * SPACING);
+
+  const rodLength = ROD;
+  const cylinders = FIRES_AT.map((firesAt, i) => {
+    const x = cylinderX(i);
+    const throwGroup = new THREE.Group();
+    throwGroup.position.x = x;
+    throwGroup.rotation.x = -firesAt * DEG;  // this throw points straight up when its cylinder fires
+    crank.add(throwGroup);
+    mesh(throwGroup, bar(2.4, 2.8), MATERIAL.pin, 0, crankR, 0);
+    const web = [];
+    for (let a = 0; a <= 180; a += 6) web.push([3 * Math.cos(a * DEG), crankR + 3 * Math.sin(a * DEG)]);
+    for (let a = 190; a <= 350; a += 5) web.push([6.4 * Math.cos(a * DEG), 6.4 * Math.sin(a * DEG)]);  // counterweight
+    for (const side of [-1, 1]) mesh(throwGroup, plate(web, 1), MATERIAL.crank, side * 1.9);
+
+    const rod = new THREE.Group();
+    mesh(rod, bar(3.3, 2.4), MATERIAL.rod);
+    mesh(rod, bar(1.7, 2.4), MATERIAL.rod, 0, rodLength, 0);
+    mesh(rod, new THREE.BoxGeometry(1.3, rodLength - 3, 2.4), MATERIAL.rod, 0, rodLength / 2 + 0.6, 0);
+
+    // Piston outline from the center out, spun around the cylinder axis. The notches are the three ring grooves.
+    const r = R - 0.03, g = r - 0.25;
+    const outline = [[0, 3.2], [r, 3.2], [r, 2.6], [g, 2.6], [g, 2.4], [r, 2.4], [r, 1.9], [g, 1.9], [g, 1.7], [r, 1.7], [r, 1.2], [g, 1.2], [g, 0.9], [r, 0.9],
+      [r, -2.6], [r - 0.5, -2.6], [r - 0.5, 2.1], [0, 2.1]].map(([a, b]) => new THREE.Vector2(a, b));
+    const piston = new THREE.Group();
+    mesh(piston, toCreasedNormals(new THREE.LatheGeometry(outline, 56), 0.6), MATERIAL.piston);  // round sides, sharp edges
+    mesh(piston, bar(1.05, 2 * r - 0.6), MATERIAL.pin);
+    for (const moving of [rod, piston]) { moving.position.x = x; engine.add(moving); }
+
+    const gas = mesh(engine, new THREE.CylinderGeometry(R - 0.06, R - 0.06, 1, 40), gasMaterials[i], x);
+
+    // Two valves in a row. Each lobe is turned so that its nose points down at the middle of its stroke.
+    const scale = R / 4.05;
+    const valves = [['intake', -1.9, 2.0, 470], ['exhaust', 2.2, 1.65, 250]].map(([kind, offset, radius, peak]) => {
+      const valve = new THREE.Group();
+      const vx = x + offset * scale;
+      const profile = [[0, 0], [radius * scale, 0], [radius * scale, 0.2], [0.9, 0.7], [0.4, 1.6], [0.4, VALVE_LENGTH - 0.5], [0, VALVE_LENGTH - 0.5]];
+      mesh(valve, new THREE.LatheGeometry(profile.map(([a, b]) => new THREE.Vector2(a, b)), 32), MATERIAL[kind]);
+      mesh(valve, new THREE.CylinderGeometry(1.5, 1.5, 1.2, 32), MATERIAL.pin, 0, VALVE_LENGTH - 0.6, 0);
+      valve.position.x = vx;
+      head.add(valve);
+
+      const coil = new THREE.CatmullRomCurve3(Array.from({ length: 73 }, (_, k) => new THREE.Vector3(1.1 * Math.cos(k * 0.6), k / 72 * SPRING, 1.1 * Math.sin(k * 0.6))));
+      const spring = mesh(head, new THREE.TubeGeometry(coil, 220, 0.14, 6), MATERIAL.spring, vx, roof + 5.6);
+
+      const lobe = mesh(camshaft, plate(aroundTwoCircles(CAM_OFFSET, CAM_NOSE, 0, CAM_BASE), 1.5), MATERIAL.cam, vx);
+      lobe.rotation.x = Math.PI - (firesAt + peak) * DEG / 2;
+      return { valve, spring, peak };
+    });
+    return { rod, piston, gas, valves };
+  });
+
+  // Camshaft and belt drive. The cam sprocket is twice as big, so the cam turns at half speed.
+  mesh(camshaft, bar(1.1, 1.5 * SPACING + 4 - FRONT), MATERIAL.cam, (1.5 * SPACING + 4 + FRONT) / 2);
+  const camSprocket = mesh(camshaft, bar(5.2, 1.8), MATERIAL.rod, FRONT);
+  mesh(crank, bar(2.6, 1.8), MATERIAL.rod, FRONT);
+  mesh(crank, bar(1.6, 3), MATERIAL.crank, FRONT + 1.4);
+  for (let k = 0; k < 5; k++) {  // bolts make the rotation visible
+    mesh(camshaft, bar(0.5, 2.2), MATERIAL.crank, FRONT, 3.4 * Math.cos(k * 72 * DEG), 3.4 * Math.sin(k * 72 * DEG));
+  }
+  mesh(crank, bar(0.45, 2.2), MATERIAL.pin, FRONT, 1.7, 0);
+  mesh(belt, plate(aroundTwoCircles(camY, 5.6, 0, 3.0), 1.6, aroundTwoCircles(camY, 5.2, 0, 2.6)), MATERIAL.belt, FRONT);
+  const beltPath = new THREE.CurvePath();
+  const outside = aroundTwoCircles(camY, 5.65, 0, 3.05).map(([z, y]) => new THREE.Vector3(FRONT, y, z));
+  outside.forEach((point, k) => {
+    const next = outside[(k + 1) % outside.length];
+    if (point.distanceTo(next) > 1e-6) beltPath.add(new THREE.LineCurve3(point, next));
+  });
+  const marks = new THREE.InstancedMesh(new THREE.BoxGeometry(1.6, 0.12, 0.5), MATERIAL.spring, 24);
+  marks.frustumCulled = false;
+  belt.add(marks);
+
+  if ($('exaggerate').checked) {
+    for (let i = 0; i < CYLINDERS; i++) {
+      mesh(block, new THREE.TorusGeometry(STOCK.bore / 20, 0.06, 8, 64).rotateX(Math.PI / 2), MATERIAL.stockRing, cylinderX(i), roof, 0);
+    }
+  }
+  parts = { crank, block, head, camshaft, cams, belt, beltPath, beltLength: beltPath.getLength(), marks, cylinders, crankR, roof };
+}
+
+// ---------- 4. Motion ----------
+const matrix = new THREE.Matrix4(), turn = new THREE.Quaternion(), xAxis = new THREE.Vector3(1, 0, 0), one = new THREE.Vector3(1, 1, 1), spot = new THREE.Vector3();
+let spread = 0;  // 0 = assembled, 1 = exploded
+
+function moveParts() {
+  const { crankR, roof } = parts;
+  const angle = state.angle * DEG;
+  const showBlock = $('showBlock').checked;
+
+  parts.block.position.y = spread * 15;
+  parts.head.position.y = spread * 22;
+  parts.cams.position.y = spread * 28;
+  parts.belt.visible = spread < 0.02;
+  parts.block.visible = showBlock;
+  parts.head.children[0].visible = showBlock;  // child 0 is the casting; the valves stay visible
+  parts.crank.rotation.x = angle;
+  parts.camshaft.rotation.x = angle / 2;
+
+  parts.cylinders.forEach(({ rod, piston, gas, valves }, i) => {
+    // Slider-crank: the rod length is fixed, so Pythagoras gives the height of the piston pin.
+    const theta = angle - FIRES_AT[i] * DEG;
+    const pinY = crankR * Math.cos(theta), pinZ = crankR * Math.sin(theta);
+    piston.position.y = pinY + Math.sqrt(ROD ** 2 - pinZ ** 2);
+    rod.position.set(cylinderX(i), pinY, pinZ);
+    rod.rotation.x = Math.atan2(-pinZ, piston.position.y - pinY);
+
+    const crown = piston.position.y + CROWN;
+    gas.scale.y = roof - crown;
+    gas.position.y = (roof + crown) / 2;
+    gas.visible = spread < 0.02;
+    gas.material.color.set(COLORS[strokeIndex(i)]);
+
+    for (const { valve, spring, peak } of valves) {
+      // How far the lobe pushes: the lowest point of its two circles.
+      const fromNose = (cycleAngle(i) - peak) * DEG / 2;
+      const lift = Math.max(0, CAM_OFFSET * Math.cos(fromNose) + CAM_NOSE - CAM_BASE);
+      valve.position.y = roof - lift;
+      spring.scale.y = (SPRING - lift) / SPRING;  // the spring is squeezed by the same amount
+    }
+  });
+
+  if (parts.belt.visible) {
+    // The belt moves as fast as the rim of the crank sprocket. 24 marks, evenly spaced along the loop.
+    const travelled = angle * 2.6 / parts.beltLength;
+    for (let k = 0; k < 24; k++) {
+      const u = (((k / 24 - travelled) % 1) + 1) % 1;
+      parts.beltPath.getPointAt(u, spot);
+      const ahead = parts.beltPath.getTangentAt(u);
+      turn.setFromAxisAngle(xAxis, Math.atan2(-ahead.y, ahead.z));
+      parts.marks.setMatrixAt(k, matrix.compose(spot, turn, one));
+    }
+    parts.marks.instanceMatrix.needsUpdate = true;
+  }
+}
+
+function frameEngine() {
+  const { clientWidth: width, clientHeight: height } = $('scene');
+  renderer.setSize(width, height);
+  camera.aspect = width / height;
+  camera.updateProjectionMatrix();
+}
+function resetCamera() {
+  const distance = (camera.aspect < 1.1 ? 118 / Math.max(camera.aspect, 0.5) * 0.82 : 92) * ($('explode').checked ? 1.65 : 1);
+  controls.target.set(-2, $('explode').checked ? 27 : 15, 0);
+  camera.position.copy(controls.target).add(new THREE.Vector3(-0.62, 0.3, 0.8).normalize().multiplyScalar(distance));
+}
+
+// ---------- 5. Controls ----------
+function changeDimensions(change) { Object.assign(state, change); showNumbers(); buildEngine(); }
+$('stock').onclick = () => changeDimensions(STOCK);
+$('overbore').onclick = () => changeDimensions({ ...STOCK, bore: 82 });
+$('bore').oninput = (e) => changeDimensions({ bore: Number(e.target.value) });
+$('stroke').oninput = (e) => changeDimensions({ stroke: Number(e.target.value) });
+$('rpm').oninput = (e) => { state.rpm = Number(e.target.value); showNumbers(); };
+$('angle').oninput = (e) => { state.angle = Number(e.target.value); state.playing = false; showPlay(); showStrokes(); };
+$('play').onclick = () => { state.playing = !state.playing; showPlay(); };
+$('exaggerate').onchange = () => { $('exaggerateNote').hidden = !$('exaggerate').checked; buildEngine(); };
+$('explode').onchange = resetCamera;
+new ResizeObserver(frameEngine).observe($('scene'));
+
+buildEngine();
+frameEngine();
+resetCamera();
+let last = performance.now();
+renderer.setAnimationLoop((now) => {
+  const seconds = Math.min((now - last) / 1000, 0.1);
+  last = now;
+  if (state.playing) {
+    state.angle = (state.angle + state.rpm * 6 * seconds / Number($('slow').value)) % 720;  // 1 RPM = 6 degrees per second
+    showStrokes();
+  }
+  const goal = $('explode').checked ? 1 : 0;
+  spread += (goal - spread) * Math.min(1, seconds * 6);
+  if (Math.abs(goal - spread) < 0.005) spread = goal;
+  moveParts();
+  controls.update();
+  renderer.render(scene, camera);
+});
+</script>
+</body>
+</html>
