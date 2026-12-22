@@ -39,3 +39,23 @@
 - Few-shot examples show the model how to handle tricky cases, like a 5k time that looks like a pace
 - Not everything needs AI: plain rules are free and easier to test when the data is already structured
 - A script that runs unattended needs safe defaults and a log file, because it can't ask me questions
+
+## 2026-12-22 · Day 3: EA827 engine-calc agent, hand-built loop
+
+**What worked**
+- Built an agent that answers questions about my 82 mm overbore by calling Python functions
+- Wrote the agent loop without a helper library: call, check stop_reason, run the tool, send back tool_result, repeat
+- Got the overbore answer: +44.2 cc (1780.9 to 1825.1 cc) and compression from 10.0 to about 10.22:1
+- Did both stretch goals: every tool call is printed, and the loop stops after 10 rounds
+- Bonus: made an interactive 3D engine with moving pistons, valves and cam, plus bore, stroke and RPM sliders
+
+**What didn't**
+- Activating .venv failed with a confusing "module could not be loaded" error, because I hadn't created it yet
+- The live agent couldn't be tested in the cloud session (no API key there), so I had to test it on my computer
+- Stock compression (10.0:1) and rod length are from Claude's memory and still need checking against a spec sheet
+
+**What I learned**
+- Claude never runs my code: it asks for a function call, and my program runs it and sends back the result
+- stop_reason drives the loop: tool_use means run the tool and go again, end_turn means done
+- Exact functions are safer than mental math, because a model predicts likely digits and can sound confident when wrong (I haven't compared the two with --no-tools yet)
+- An overbore changes displacement and compression but not piston speed, which depends only on stroke and RPM
